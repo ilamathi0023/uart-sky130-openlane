@@ -1,0 +1,9 @@
+
+{
+"DESIGN_NAME": "uart_top",
+"VERILOG_FILES": "dir::src/uart.v",
+"CLOCK_PORT": "clk",
+"CLOCK_PERIOD": 6,
+"FP_CORE_UTIL": 40,
+"PL_TARGET_DENSITY_PCT": 50
+}

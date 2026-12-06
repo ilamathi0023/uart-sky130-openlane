@@ -1,0 +1,3 @@
+runs/
+*.vcd
+sim.out

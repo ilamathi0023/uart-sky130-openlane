@@ -1,0 +1,301 @@
+    1  cd~
+    2  cd ~
+    3  bash
+    4  git clone recuresive https://github.com/The-OpenROAD-Project/OpenROAD.git
+    5  git clone --recursive https://github.com/The-OpenROAD-Project/OpenROAD.git
+    6  cd OpenROAD/
+    7  sudo ./etc/DependencyInstaller.sh 
+    8  mkdir build
+    9  cd build/
+   10  cmake ..
+   11  cmake
+   12  cmake ..
+   13  git clone --recursive https://github.com/The-OpenROAD-Project/OpenROAD.git
+   14  OpenROAD/
+   15  cd OpenROAD/
+   16  sudo ./etc/DependdencyInstaller.sh
+   17  sudo ./etc/DependencyInstaller.sh
+   18  bazel build //:openroad
+   19  bazelisk build //:openroad
+   20  ./bazel-bin/openroad -version
+   21  ./bazel-bin/openroad -gui
+   22  bazelisk build --//:platform=gui //:openroad
+   23  bazelisk --host_jvm_args=-Xmx2g build --jobs=2 --//:platform=gui //:openroad
+   24  ./bazel-bin/openroad -gui
+   25  sudo apt update
+   26  sudo apt install -y git make python3 python3-pip docker.io
+   27  sudo usermod -aG docker $USER
+   28  sudo usermod -aG docker $madhi
+   29  sudo service docker start
+   30  docker run hello-world
+   31  sudo apt install -y python3-venv
+   32  python3 -m venv ~/openlane-env
+   33  source ~/openlane-env/bin/activate
+   34  python3 -m pip install --upgrade openlane
+   35  deactivate
+   36  rm -rf ~/openlane-env
+   37  sudo apt install -y curl
+   38  curl -LsSf https://astral.sh/uv/install.sh | sh
+   39  source $HOME/.local/bin/env
+   40  uv venv --python 3.12 ~/openlane-env
+   41  source ~/openlane-env/bin/activate
+   42  uv pip install openlane
+   43  sudo service docker start
+   44  openlane --dockerized --smoke-test
+   45  mkdir -p ~/pd_project/src
+   46  cd ~/pd_project
+   47  sudo apt install -y iverilog gtkwave
+   48  cd ~/pd_project
+   49  source ~/openlane-env/bin/activate
+   50  sudo service docker start
+   51  cat > src/uart.v << 'EOF'
+   52  // ---------------- UART Transmitter ----------------
+   53  module uart_tx #(parameter CLKS_PER_BIT = 434)(
+   54      input  wire       clk,
+   55      input  wire       rst_n,
+   56      input  wire       tx_start,
+   57      input  wire [7:0] tx_data,
+   58      output reg        tx,
+   59      output reg        tx_busy,
+   60      output reg        tx_done
+   61  );
+   62      localparam IDLE = 2'd0, START = 2'd1, DATA = 2'd2, STOP = 2'd3;
+   63      reg [1:0]  state;
+   64      reg [15:0] clk_cnt;
+   65      reg [2:0]  bit_idx;
+   66      reg [7:0]  data_reg;
+   67      always @(posedge clk or negedge rst_n) begin
+   68          if (!rst_n) begin
+   69              state <= IDLE; tx <= 1'b1; tx_busy <= 1'b0; tx_done <= 1'b0;
+   70              clk_cnt <= 16'd0; bit_idx <= 3'd0; data_reg <= 8'd0;
+   71          end else begin
+   72              tx_done <= 1'b0;
+   73              case (state)
+   74                  IDLE: begin
+   75                      tx <= 1'b1; clk_cnt <= 16'd0; bit_idx <= 3'd0; tx_busy <= 1'b0;
+   76                      if (tx_start) begin
+   77                          data_reg <= tx_data; tx_busy <= 1'b1; state <= START;
+   78                      end
+   79                  end
+   80                  START: begin
+   81                      tx <= 1'b0;
+   82                      if (clk_cnt == CLKS_PER_BIT-1) begin clk_cnt <= 16'd0; state <= DATA; end
+   83                      else clk_cnt <= clk_cnt + 1'b1;
+   84                  end
+   85                  DATA: begin
+   86                      tx <= data_reg[bit_idx];
+   87                      if (clk_cnt == CLKS_PER_BIT-1) begin
+   88                          clk_cnt <= 16'd0;
+   89                          if (bit_idx == 3'd7) begin bit_idx <= 3'd0; state <= STOP; end
+   90                          else bit_idx <= bit_idx + 1'b1;
+   91                      end else clk_cnt <= clk_cnt + 1'b1;
+   92                  end
+   93                  STOP: begin
+   94                      tx <= 1'b1;
+   95                      if (clk_cnt == CLKS_PER_BIT-1) begin
+   96                          clk_cnt <= 16'd0; tx_done <= 1'b1; state <= IDLE;
+   97                      end else clk_cnt <= clk_cnt + 1'b1;
+   98                  end
+   99              endcase
+  100          end
+  101      end
+  102  endmodule
+  103  // ---------------- UART Receiver ----------------
+  104  module uart_rx #(parameter CLKS_PER_BIT = 434)(
+  105      input  wire       clk,
+  106      input  wire       rst_n,
+  107      input  wire       rx,
+  108      output reg  [7:0] rx_data,
+  109      output reg        rx_valid
+  110  );
+  111      localparam IDLE = 2'd0, START = 2'd1, DATA = 2'd2, STOP = 2'd3;
+  112      reg        rx_s1, rx_s2;          // 2-flop synchronizer
+  113      reg [1:0]  state;
+  114      reg [15:0] clk_cnt;
+  115      reg [2:0]  bit_idx;
+  116      reg [7:0]  shift;
+  117      always @(posedge clk or negedge rst_n) begin
+  118          if (!rst_n) begin rx_s1 <= 1'b1; rx_s2 <= 1'b1; end
+  119          else begin rx_s1 <= rx; rx_s2 <= rx_s1; end
+  120      end
+  121      always @(posedge clk or negedge rst_n) begin
+  122          if (!rst_n) begin
+  123              state <= IDLE; clk_cnt <= 16'd0; bit_idx <= 3'd0;
+  124              shift <= 8'd0; rx_data <= 8'd0; rx_valid <= 1'b0;
+  125          end else begin
+  126              rx_valid <= 1'b0;
+  127              case (state)
+  128                  IDLE: begin
+  129                      clk_cnt <= 16'd0; bit_idx <= 3'd0;
+  130                      if (!rx_s2) state <= START;
+  131                  end
+  132                  START: begin   // wait to middle of start bit
+  133                      if (clk_cnt == (CLKS_PER_BIT-1)/2) begin
+  134                          clk_cnt <= 16'd0;
+  135                          if (!rx_s2) state <= DATA; else state <= IDLE;
+  136                      end else clk_cnt <= clk_cnt + 1'b1;
+  137                  end
+  138                  DATA: begin    // sample in the middle of each bit
+  139                      if (clk_cnt == CLKS_PER_BIT-1) begin
+  140                          clk_cnt <= 16'd0; shift[bit_idx] <= rx_s2;
+  141                          if (bit_idx == 3'd7) begin bit_idx <= 3'd0; state <= STOP; end
+  142                          else bit_idx <= bit_idx + 1'b1;
+  143                      end else clk_cnt <= clk_cnt + 1'b1;
+  144                  end
+  145                  STOP: begin
+  146                      if (clk_cnt == CLKS_PER_BIT-1) begin
+  147                          clk_cnt <= 16'd0; state <= IDLE;
+  148                          if (rx_s2) begin rx_data <= shift; rx_valid <= 1'b1; end
+  149                      end else clk_cnt <= clk_cnt + 1'b1;
+  150                  end
+  151              endcase
+  152          end
+  153      end
+  154  endmodule
+  155  // ---------------- Top Level ----------------
+  156  module uart_top #(parameter CLKS_PER_BIT = 434)(
+  157      input  wire       clk,
+  158      input  wire       rst_n,
+  159      input  wire       tx_start,
+  160      input  wire [7:0] tx_data,
+  161      output wire       tx,
+  162      output wire       tx_busy,
+  163      output wire       tx_done,
+  164      input  wire       rx,
+  165      output wire [7:0] rx_data,
+  166      output wire       rx_valid
+  167  );
+  168      uart_tx #(.CLKS_PER_BIT(CLKS_PER_BIT)) u_tx (
+  169          .clk(clk), .rst_n(rst_n), .tx_start(tx_start), .tx_data(tx_data),
+  170          .tx(tx), .tx_busy(tx_busy), .tx_done(tx_done));
+  171      uart_rx #(.CLKS_PER_BIT(CLKS_PER_BIT)) u_rx (
+  172          .clk(clk), .rst_n(rst_n), .rx(rx),
+  173          .rx_data(rx_data), .rx_valid(rx_valid));
+  174  endmodule
+  175  EOF
+  176  [200~ls -l src/
+  177  ~ls -l src/
+  178  ls -l src/
+  179  wc -l src/uart.v
+  180  cat > src/tb_uart.v << 'EOF'
+  181  `timescale 1ns/1ps
+  182  module tb_uart;
+  183      reg clk = 0, rst_n = 0, tx_start = 0;
+  184      reg [7:0] tx_data = 0;
+  185      wire tx, tx_busy, tx_done, rx_valid;
+  186      wire [7:0] rx_data;
+  187      integer errors = 0;
+  188      // Small CLKS_PER_BIT keeps the simulation fast; TX is looped back to RX
+  189      uart_top #(.CLKS_PER_BIT(16)) dut (
+  190          .clk(clk), .rst_n(rst_n), .tx_start(tx_start), .tx_data(tx_data),
+  191          .tx(tx), .tx_busy(tx_busy), .tx_done(tx_done),
+  192          .rx(tx), .rx_data(rx_data), .rx_valid(rx_valid));
+  193      always #10 clk = ~clk;   // 50 MHz
+  194      task send_check(input [7:0] b);
+  195          begin
+  196              @(posedge clk); tx_data <= b; tx_start <= 1;
+  197              @(posedge clk); tx_start <= 0;
+  198              wait (rx_valid);
+  199              @(posedge clk);
+  200              if (rx_data === b) $display("PASS: sent %h, received %h", b, rx_data);
+  201              else begin
+  202                  $display("FAIL: sent %h, received %h", b, rx_data);
+  203                  errors = errors + 1;
+  204              end
+  205              wait (tx_done);
+  206              @(posedge clk);
+  207          end
+  208      endtask
+  209      initial begin
+  210          $dumpfile("uart.vcd");
+  211          $dumpvars(0, tb_uart);
+  212          #100 rst_n = 1;
+  213          repeat (5) @(posedge clk);
+  214          send_check(8'hA5);
+  215          send_check(8'h3C);
+  216          send_check(8'h00);
+  217          send_check(8'hFF);
+  218          send_check(8'h55);
+  219          if (errors == 0) $display("ALL TESTS PASSED");
+  220          else $display("%0d TESTS FAILED", errors);
+  221          $finish;
+  222      end
+  223      initial begin
+  224          #2000000;
+  225          $display("TIMEOUT");
+  226          $finish;
+  227      end
+  228  endmodule
+  229  EOF
+  230  sudo apt install -y iverilog gtkwave
+  231  iverilog -o sim.out src/uart.v src/tb_uart.v
+  232  vvp sim.out
+  233  gtkwave uart.vcd
+  234  sudo service docker start
+  235  source ~/openlane-env/bin/activate
+  236  cd ~/pd_project
+  237  ls
+  238  ls src/
+  239  cat > config.json << 'EOF'
+  240  {
+  241    "DESIGN_NAME": "uart_top",
+  242    "VERILOG_FILES": "dir::src/uart.v",
+  243    "CLOCK_PORT": "clk",
+  244    "CLOCK_PERIOD": 20,
+  245    "FP_CORE_UTIL": 40,
+  246    "PL_TARGET_DENSITY_PCT": 50
+  247  }
+  248  EOF
+  249  openlane --dockerized config.json
+  250  cd ~/pd_project/runs/RUN_2026-11-18_03-26-58/final
+  251  ls
+  252  cat metrics.csv | head -5
+  253  cat metrics.json | grep -E "design__instance__count\"|design__die__area|design__core__area|timing__setup__ws|timing__hold__ws|power__total|design__instance__utilization\""
+  254  cd ~/pd_project
+  255  for p in 10 8 6; do
+  256  cat > config_p$p.json << EOF
+  257  {
+  258  "DESIGN_NAME": "uart_top",
+  259  "VERILOG_FILES": "dir::src/uart.v",
+  260  "CLOCK_PORT": "clk",
+  261  "CLOCK_PERIOD": $p,
+  262  "FP_CORE_UTIL": 40,
+  263  "PL_TARGET_DENSITY_PCT": 50
+  264  }
+  265  EOF
+  266   done
+  267  openlane --dockerized --run-tag p10 config_p10.json
+  268  openlane --dockerized --run-tag p8 config_p8.json
+  269  openlane --dockerized --run-tag p6 config_p6.json
+  270  grep -E '"timing__setup__ws"|"timing__hold__ws"|"design__die__area"|"power__total"|"design__instance__count"' runs/p10/final/metrics.json
+  271  grep -E '"timing__setup__ws"|"timing__hold__ws"|"design__die__area"|"power__total"|"design__instance__count"' runs/p8/final/metrics.json
+  272  grep -E '"timing__setup__ws"|"timing__hold__ws"|"design__die__area"|"power__total"|"design__instance__count"' runs/p6/final/metrics.json
+  273  cd ~/pd_project
+  274  sed 's/"CLOCK_PERIOD": 20/"CLOCK_PERIOD": 7/' config.json > config_p7.json
+  275  openlane --dockerized --run-tag p7 config_p7.json
+  276  grep -E '"timing__setup__ws"|"timing__hold__ws"|"power__total"' runs/p7/final/metrics.json
+  277  cd ~/pd_project
+  278  for u in 30 50 60; do d=$((u+10))
+  279  cat > config_u$u.json << EOF
+  280  {
+  281    "DESIGN_NAME": "uart_top",
+  282    "VERILOG_FILES": "dir::src/uart.v",
+  283    "CLOCK_PORT": "clk",
+  284    "CLOCK_PERIOD": 10,
+  285    "FP_CORE_UTIL": $u,
+  286    "PL_TARGET_DENSITY_PCT": $d
+  287  }
+  288  EOF
+  289   done
+  290  openlane --dockerized --run-tag u30 config_u30.json
+  291  openlane --dockerized --run-tag u50 config_u50.json
+  292  openlane --dockerized --run-tag u60 config_u60.json
+  293  grep -E '"timing__setup__ws"|"timing__hold__ws"|"design__die__area"|"power__total"|"design__instance__count"' runs/u30/final/metrics.json
+  294  grep -E '"timing__setup__ws"|"timing__hold__ws"|"design__die__area"|"power__total"|"design__instance__count"' runs/u50/final/metrics.json
+  295  grep -E '"timing__setup__ws"|"timing__hold__ws"|"design__die__area"|"power__total"|"design__instance__count"' runs/u60/final/metrics.json
+  296  for r in p8 u30 u50 u60; do echo "== $r"; grep -E '"magic__drc_error__count"|"design__lvs_error__count"|"route__antenna_violation__count"' runs/$r/final/metrics.json; done
+  297  cd ~/pd_project
+  298  openlane --dockerized
+  299  sudo service docker start
+  300  history | tail -100
+  301  history > ~/pd_project/commands_history.txt
