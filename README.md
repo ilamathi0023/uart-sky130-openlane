@@ -112,7 +112,7 @@ Clock period 10 ns. Placement density set to utilization + 10%.
 
 ## Signoff Results
 
-DRC, LVS, and antenna checks were confirmed at **0 violations** on the 20 ns, 8 ns, and the 30%, 50%, and 60% utilization runs. Timing-failed runs (7 ns, 6 ns) are not claimed as clean.
+DRC, LVS, and antenna checks were confirmed at **0 violations** on the 20 ns, 10 ns, and 8 ns clock runs and the 30%, 40%, 50%, and 60% utilization runs. Timing-failed runs (7 ns, 6 ns) are not claimed as clean.
 
 ## Lessons Learned
 
